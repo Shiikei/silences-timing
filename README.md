@@ -42,7 +42,8 @@ Pour recopier un passage d'un morceau et retravailler ce timing précis.
 Limites : pas de liaisons de prolongation, pas de triolets, pas d'armure (les ♯ sont écrits note par note).
 
 ## Métronome
-- Clics activés ou coupés (le décompte reste toujours).
+- **Départ « À ma 1re note »** (par défaut) : l'appli attend ta première note. C'est elle qui fixe le temps 0, puis le métronome démarre au tempo choisi, calé sur toi. Les temps clignotent sans bruit pendant l'attente. Cette note ne compte pas dans le rythme. « Après le décompte » garde un décompte d'une mesure.
+- Clics activés ou coupés pendant l'exercice.
 - Temps par mesure de 1 à 6, accent de chaque temps (fort, moyen, faible ou muet).
 - Subdivisions : Auto (selon les silences choisis), aucune, 2, 3 ou 4. Volume réglable.
 

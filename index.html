@@ -154,8 +154,9 @@ details li{line-height:1.6;color:#d6d9f5}
     <div class="set only-rand"><div class="lab">Quantité de silences</div><div class="seg" data-k="dens"><button data-v="peu">Peu</button><button data-v="moyen">Moyen</button><button data-v="bcp">Beaucoup</button></div></div>
     <div class="set only-rand"><div class="lab">Longueur</div><div class="seg" data-k="len"><button data-v="2">2 mesures</button><button data-v="4">4 mesures</button><button data-v="8">8 mesures</button></div></div>
     <div class="set"><div class="lab">Tempo</div><div class="num"><button data-bpm="-5" aria-label="moins 5">−5</button><input id="bpm" type="number" min="30" max="160" aria-label="tempo"><button data-bpm="5" aria-label="plus 5">+5</button><span>bpm</span></div></div>
-    <div class="set wide"><div class="lab">🥁 Métronome (le décompte reste toujours) <button type="button" id="metroAdvBtn" class="linkBtn"></button></div>
+    <div class="set wide"><div class="lab">🥁 Métronome <button type="button" id="metroAdvBtn" class="linkBtn"></button></div>
       <div class="metroGrid" id="metroGrid">
+        <div><div class="sub">Départ</div><div class="seg" data-k="go"><button data-v="note">À ma 1re note</button><button data-v="count">Après le décompte</button></div></div>
         <div><div class="sub">Clics pendant l'exercice</div><div class="seg" data-k="metro"><button data-v="1">Activé</button><button data-v="0">Coupé</button></div></div>
         <div class="adv"><div class="sub">Temps par mesure (x/4)</div><div class="seg" data-k="bar"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button></div></div>
         <div class="adv"><div class="sub">Subdivisions entendues</div><div class="seg" data-k="subdiv"><button data-v="auto">Auto</button><button data-v="1">Aucune</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div></div>
@@ -217,6 +218,7 @@ details li{line-height:1.6;color:#d6d9f5}
       <li><b>Sans piano :</b> la barre d'espace remplace le piano (seul le rythme est vérifié). Elle lance aussi l'exercice.</li>
       <li><b>−45</b> sous une note : 45 ms en avance (trop rapide). <b>+45</b> : 45 ms en retard (trop lent).</li>
       <li><b>Bien vidé :</b> la note d'avant est relâchée à temps et rien n'est joué pendant le silence.</li>
+      <li><b>Départ « À ma 1re note » :</b> rien ne bouge tant que tu n'as pas joué. Ta première note fixe le temps 0, puis le métronome part au tempo choisi, calé sur toi. Les temps clignotent sans bruit pendant l'attente pour garder le tempo en tête. Cette note ne compte pas dans le rythme. « Après le décompte » garde l'ancien départ.</li>
       <li><b>Subdivisions « Auto » :</b> le petit clic suit les silences cochés. Rien pour les silences d'un temps ou plus, croches (2) pour le demi-soupir et le soupir pointé, doubles (4) pour le demi-soupir pointé et le quart de soupir.</li>
       <li><b>Décalage :</b> si tout paraît en retard alors que tu joues juste (casque Bluetooth par exemple), clique sur « Calibrer » et tape sur les clics.</li>
       <li>Une note relâchée plus tôt que sa durée écrite n'est pas pénalisée.</li>
@@ -247,7 +249,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 'use strict';
 const $ = id => document.getElementById(id);
 const store = { get(){ try{ return JSON.parse(localStorage.getItem('silences.v1')) || {}; }catch(e){ return {}; } }, set(v){ try{ localStorage.setItem('silences.v1', JSON.stringify(v)); }catch(e){} } };
-const S = Object.assign({rests:['ds'], dens:'moyen', bar:4, len:4, bpm:60, subdiv:'1', mvol:100, metro:1, metroAdv:1, accents:[3,2,2,2,2,2], clef:'G', notes:'fix', mode:'rand', passages:[], pid:null, kbLo:null, bHide:0, play:[], reps:2, tol:50, cursor:1, snd:0, cal:0, fold:false}, store.get());
+const S = Object.assign({rests:['ds'], dens:'moyen', bar:4, len:4, bpm:60, subdiv:'1', mvol:100, metro:1, metroAdv:1, accents:[3,2,2,2,2,2], clef:'G', notes:'fix', mode:'rand', passages:[], pid:null, kbLo:null, bHide:0, play:[], go:'note', reps:2, tol:50, cursor:1, snd:0, cal:0, fold:false}, store.get());
 const save = () => store.set(S);
 if ('key' in S){ if (S.key === 48) S.clef = 'F'; delete S.key; }
 if (S.metro === 'all') S.metro = 1; if (S.metro === 'count') S.metro = 0;            // réglages de la première version
@@ -669,11 +671,12 @@ async function start(mode){
       n.w0 = Math.min(a / 2, spb / 2); n.w1 = Math.min(b / 2, spb / 2);
     });
   }
+  if (mode === 'play' && S.go === 'note' && P.notes.length){ P.wait = true; P.ws = performance.now(); P.t0 = 1e9; }   // le métronome attend la première note
   if (mode === 'demo') P.notes.forEach(n => tone(n.midi, P.t0 + n.t, n.d * P.su * .94));
   buildBeats(bar);
   $('play').textContent = '■ Stop'; $('demo').disabled = $('gen').disabled = $('calBtn').disabled = true;
   if (mode !== 'cal' && !S.fold){ P.refold = true; fold(true, true); }
-  live(mode === 'cal' ? 'Calibrage : tape sur chaque clic, après le décompte.' : mode === 'demo' ? 'Écoute : la note s\'arrête pendant chaque silence.' : 'Décompte…');
+  live(mode === 'cal' ? 'Calibrage : tape sur chaque clic, après le décompte.' : mode === 'demo' ? 'Écoute : la note s\'arrête pendant chaque silence.' : P.wait ? `Joue la première note (${noteName(P.notes[0].midi)}) quand tu veux : le métronome démarre avec toi.` : 'Décompte…');
   if (mode !== 'cal'){ const r = document.querySelector('.sheet').getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) document.querySelector('.controls').scrollIntoView({block: 'start'}); }
   P.timer = setInterval(pump, 25); pump(); P.raf = requestAnimationFrame(frame);
 }
@@ -690,6 +693,12 @@ function pump(){
 function frame(){
   if (!P) return;
   sampleClock();
+  if (P.wait){                                                     // en attente : les temps clignotent sans bruit, pour garder le tempo en tête
+    const x = (performance.now() - P.ws) / 1000 / P.spb, k = Math.floor(x);
+    [...$('beats').children].forEach((d, i) => d.classList.toggle('on', i === k % P.bar && x % 1 < .3));
+    $('count').classList.add('hidden'); $('cur').classList.add('hidden');
+    P.raf = requestAnimationFrame(frame); return;
+  }
   const t = heard(performance.now()) - P.t0, u = t / P.su, beat = Math.floor(u / 4 + 1e-6);
   const inBar = ((beat % P.bar) + P.bar) % P.bar;
   [...$('beats').children].forEach((d, i) => d.classList.toggle('on', u < P.total && beat >= -P.lead && i === inBar));
@@ -718,6 +727,14 @@ function cursor(u){
 function press(midi, ms, kb, vel){
   const sound = m => { if (P && ctx && (kb || +S.snd) && P.mode !== 'demo'){ if (P.voice) P.voice.end(); P.voice = tone(m, ctx.currentTime, null, vel); } };
   if (!P || P.mode === 'demo') return;
+  if (P.wait && P.mode === 'play'){                                // première note : elle fixe le temps 0, le métronome se cale dessus
+    const n = P.notes[0]; sound(kb ? n.midi : midi);
+    P.t0 = heard(ms) - S.cal / 1000 - n.t; P.wait = false; P.go = true;
+    P.nextB = Math.ceil((ctx.currentTime + .03 - P.t0) / P.spb - 1e-6);
+    const hit = {on: n.t, off: null, k: 0}; P.hits.push(hit); P.held = {midi: kb ? 'kb' : midi, hit};
+    n.dt = 0; n.hit = hit; n.anchor = true; P.last = 1; n.wrong = !kb && midi !== n.midi ? midi : null;
+    live(n.wrong ? `Fausse note : ${noteName(midi)} au lieu de ${noteName(n.midi)}` : 'C\'est parti !', n.wrong ? 'bad' : 'ok'); return;
+  }
   const t = heard(ms) - P.t0, next = () => (P.notes[Math.min(P.ptr, P.notes.length - 1)] || {}).midi || 60;
   if (P.mode === 'cal'){ sound(kb ? 60 : midi); const k = Math.round(t / P.spb); if (k >= 0 && k < 12) P.hits.push((t - k * P.spb) * 1000); return; }
   const at = t - S.cal / 1000;
@@ -764,7 +781,7 @@ function finish(){
 /* ---------- Analyse ---------- */
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 function analyse(p){
-  const tol = S.tol, notes = p.notes, hits = notes.filter(n => n.dt !== null);
+  const tol = S.tol, notes = p.notes, played = notes.filter(n => n.dt !== null), hits = played.filter(n => !n.anchor), timed = notes.filter(n => !n.anchor);
   const segs = EX.segs.map(s => {
     const t0 = s.u0 * p.su, t1 = s.u1 * p.su, prev = s.prev >= 0 ? notes[s.prev] : null, next = s.next !== null ? notes[s.next] : null;
     const slack = Math.max(.06, Math.min(.15, .25 * (t1 - t0)));    // petite marge pour lever le doigt
@@ -775,7 +792,7 @@ function analyse(p){
     const a = next ? (next.dt === null ? 0 : Math.abs(next.dt) <= tol ? 1 : Math.abs(next.dt) <= tol * 2.5 ? .5 : 0) : null;
     return {...s, t0, t1, over: over > slack ? over * 1000 : 0, noise, clean, a, next, score: a === null ? +clean : ((+clean) + a) / 2, good: clean && (a === null || a === 1)};
   });
-  const res = {p, notes, segs, extra: p.extra, tol, bpm: p.bpm, n: notes.length, hit: hits.length, ok: hits.filter(n => Math.abs(n.dt) <= tol).length, right: hits.filter(n => !n.wrong).length, wrong: hits.filter(n => n.wrong)};
+  const res = {p, notes, segs, extra: p.extra, tol, bpm: p.bpm, n: timed.length, nAll: notes.length, anchor: notes.some(n => n.anchor), hit: hits.length, ok: hits.filter(n => Math.abs(n.dt) <= tol).length, right: played.filter(n => !n.wrong).length, wrong: played.filter(n => n.wrong)};
   if (hits.length){ res.avg = mean(hits.map(n => n.dt)); res.spread = Math.sqrt(mean(hits.map(n => (n.dt - res.avg) ** 2))); }
   if (hits.length >= 4){                                           // tempo réellement joué : pente entre temps écrits et temps joués
     const mx = mean(hits.map(n => n.t)), my = mean(hits.map(n => n.t + n.dt / 1000)); let a = 0, b = 0;
@@ -804,7 +821,7 @@ function marks(){                                                  // nom du pas
 function paint(res){
   let s = '';
   const lab = (i, txt, c) => { const q = POS[i]; if (!q) return; const r = POS.rows[q.row], y = ((r.st || {})[q.st] || r).b + 22; s += `<text x="${q.x + Math.min(q.w, 16) / 2}" y="${y}" text-anchor="middle" font-size="${perLine === 4 ? 12 : 14}" font-weight="600" font-family="Fredoka,system-ui,sans-serif" style="fill:${c}">${txt}</text>`; };
-  res.notes.forEach(n => { const tc = n.dt === null ? 'bad' : cls2(n.dt, res.tol), c = n.wrong ? 'bad' : tc, tm = tc === 'ok' ? '✓' : sign(n.dt); tint(n.i, COL[c]); lab(n.i, n.dt === null ? '✕' : n.wrong ? noteName(n.wrong) + (tc === 'ok' ? '' : ' ' + tm) : tm, COL[c]); });
+  res.notes.forEach(n => { const tc = n.dt === null ? 'bad' : cls2(n.dt, res.tol), c = n.wrong ? 'bad' : tc, tm = n.anchor ? '▶' : tc === 'ok' ? '✓' : sign(n.dt); tint(n.i, COL[c]); lab(n.i, n.dt === null ? '✕' : n.wrong ? noteName(n.wrong) + (tc === 'ok' ? '' : ' ' + tm) : tm, COL[c]); });
   res.segs.forEach(g => g.ev.forEach(i => tint(i, g.clean ? COL.ok : COL.bad)));
   $('ov').innerHTML = marks() + s;
 }
@@ -826,17 +843,18 @@ function review(r){
     const over = r.segs.filter(s => s.over).length; if (over) v.push(`<b class="c-bad">${over} silence${over > 1 ? 's' : ''} mangé${over > 1 ? 's' : ''}</b> : relâche la touche dès que le silence commence.`);
     if (r.n - r.hit) v.push(`${r.n - r.hit} note${r.n - r.hit > 1 ? 's' : ''} manquée${r.n - r.hit > 1 ? 's' : ''}${r.extra.length ? ` et ${r.extra.length} en trop` : ''}.`); else if (r.extra.length) v.push(`${r.extra.length} note${r.extra.length > 1 ? 's' : ''} en trop.`);
     if (r.wrong.length){ const ex = r.wrong.slice(0, 3).map(n => `${noteName(n.wrong)} au lieu de <b>${noteName(n.midi)}</b>`).join(', '); v.push(`<b class="c-bad">${r.wrong.length} fausse${r.wrong.length > 1 ? 's' : ''} note${r.wrong.length > 1 ? 's' : ''}</b> : ${ex}${r.wrong.length > 3 ? '…' : '.'} Leur rythme est quand même mesuré.`); }
-    if (r.ok === r.n && r.right === r.n && r.segs.every(s => s.good) && !r.extra.length) v.push('Tout est juste. Tu peux monter de 5 bpm.');
+    if (r.ok === r.n && r.right === r.nAll && r.segs.every(s => s.good) && !r.extra.length) v.push('Tout est juste. Tu peux monter de 5 bpm.');
   }
   const pids = [...new Set(r.notes.map(n => n.pid).filter(Boolean))];
   if (pids.length > 1) pids.forEach(id => {
-    const p = S.passages.find(x => x.id === id), ns = r.notes.filter(n => n.pid === id), sg = r.segs.filter(g => g.pid === id), h = ns.filter(n => n.dt !== null);
+    const p = S.passages.find(x => x.id === id), ns = r.notes.filter(n => n.pid === id && !n.anchor), sg = r.segs.filter(g => g.pid === id), h = ns.filter(n => n.dt !== null);
     const ok = h.filter(n => Math.abs(n.dt) <= r.tol).length, av = h.length ? Math.round(h.reduce((a, n) => a + n.dt, 0) / h.length) : null;
     v.push(`<b>${p ? p.name.replace(/</g, '&lt;') : 'Passage'}</b> : rythme juste ${ok} / ${ns.length}${sg.length ? `, silences réussis ${sg.filter(g => g.good).length} / ${sg.length}` : ''}${ns.some(n => n.wrong) ? `, ${ns.filter(n => n.wrong).length} fausse(s) note(s)` : ''}${av === null ? '' : `, écart moyen ${sign(av)} ms`}.`);
   });
+  if (r.anchor && r.hit) v.push('<span class="hint">La première note (▶) lance le métronome : elle ne compte pas dans le rythme.</span>');
   $('verdict').innerHTML = v.map(x => `<li>${x}</li>`).join('');
   const st = (l, b) => `<div><small>${l}</small><b>${b}</b></div>`;
-  $('stats').innerHTML = st('Rythme juste', `${r.ok} / ${r.n}`) + st('Bonnes notes', `${r.right} / ${r.n}`) + st('Silences réussis', `${r.segs.filter(s => s.good).length} / ${r.segs.length}`) + st('Écart moyen', r.hit ? sign(r.avg) + ' ms' : '–') + st('Irrégularité', r.hit > 1 ? '±' + Math.round(r.spread) + ' ms' : '–') + st('Cible → joué', r.played ? `${r.bpm} → ${Math.round(r.played)}` : '–');
+  $('stats').innerHTML = st('Rythme juste', `${r.ok} / ${r.n}`) + st('Bonnes notes', `${r.right} / ${r.nAll}`) + st('Silences réussis', `${r.segs.filter(s => s.good).length} / ${r.segs.length}`) + st('Écart moyen', r.hit ? sign(r.avg) + ' ms' : '–') + st('Irrégularité', r.hit > 1 ? '±' + Math.round(r.spread) + ' ms' : '–') + st('Cible → joué', r.played ? `${r.bpm} → ${Math.round(r.played)}` : '–');
   $('tb').innerHTML = r.types.map(t => `<tr><td>${R[t.id].n}</td><td>${t.n}</td><td>${t.clean} / ${t.n}</td><td>${t.w ? `${t.a} / ${t.w}` : '–'}</td><td class="${t.dt === null ? '' : 'c-' + cls2(t.dt, r.tol)}">${t.dt === null ? '–' : sign(t.dt) + ' ms'}</td><td><b class="${t.score >= 80 ? 'c-ok' : t.score >= 50 ? 'c-late' : 'c-bad'}">${t.score} %</b></td></tr>`).join('');
   roll(r); $('faster').disabled = S.bpm >= 160;
   $('review').classList.remove('hidden');
@@ -927,7 +945,7 @@ function sync(){
   $('rangeTxt').textContent = (S.clef === 'GF' ? ['G', 'F'] : [S.clef]).map(c => `${c === 'G' ? 'Clé de sol' : 'Clé de fa'} : ${rg(c)}`).join(' · '); renderAccents();
   $('metroGrid').classList.toggle('noAdv', !+S.metroAdv); $('metroAdvBtn').textContent = +S.metroAdv ? 'Masquer les réglages avancés ▴' : 'Réglages avancés ▾';
   $('rests').innerHTML = Object.keys(R).map(id => { const on = S.rests.includes(id) && avail(id); return `<button class="rest${on ? ' on' : ''}" data-r="${id}" aria-pressed="${on}" ${avail(id) ? '' : 'disabled title="Il faut plus de temps par mesure"'}><span class="g">${ICON[id] || ''}</span><span><b>${R[id].n}</b><small>${avail(id) ? (DUR[id] || S.bar + ' temps') : `dès ${MINB[id]}/4`}</small></span></button>`; }).join('');
-  $('setSum').textContent = [S.mode === 'mine' ? `✏️ ${playIds().map(id => S.passages.find(p => p.id === id).name).join(' + ') || 'Mon passage'} · ${S.reps} fois` : active().map(id => R[id].n).join(', ') || 'aucun silence', `${S.bpm} bpm`, `${S.bar}/4`, S.mode === 'mine' ? '' : `${S.len} mesures`, +S.metro ? '' : 'métronome coupé', `subdivisions ${S.subdiv === 'auto' ? 'auto' : S.subdiv === '1' ? 'aucune' : S.subdiv}`, ({G: 'clé de sol', F: 'clé de fa', GF: 'les 2 clés'})[S.clef], S.mode === 'mine' ? '' : ({fix: 'Do fixe', easy: 'notes faciles', adv: 'notes avancées'})[S.notes]].filter(Boolean).join(' · ');
+  $('setSum').textContent = [S.mode === 'mine' ? `✏️ ${playIds().map(id => S.passages.find(p => p.id === id).name).join(' + ') || 'Mon passage'} · ${S.reps} fois` : active().map(id => R[id].n).join(', ') || 'aucun silence', `${S.bpm} bpm`, S.go === 'note' ? 'départ à ma 1re note' : 'départ après décompte', `${S.bar}/4`, S.mode === 'mine' ? '' : `${S.len} mesures`, +S.metro ? '' : 'métronome coupé', `subdivisions ${S.subdiv === 'auto' ? 'auto' : S.subdiv === '1' ? 'aucune' : S.subdiv}`, ({G: 'clé de sol', F: 'clé de fa', GF: 'les 2 clés'})[S.clef], S.mode === 'mine' ? '' : ({fix: 'Do fixe', easy: 'notes faciles', adv: 'notes avancées'})[S.notes]].filter(Boolean).join(' · ');
   if (!P) buildBeats(S.bar);
 }
 const REGEN = ['dens', 'bar', 'len'];
