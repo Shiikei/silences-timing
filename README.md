@@ -41,6 +41,14 @@ Pour recopier un passage d'un morceau et retravailler ce timing précis.
 
 Limites : pas de liaisons de prolongation, pas de triolets, pas d'armure (les ♯ sont écrits note par note).
 
+## 🎹 Notes tombantes
+Bouton **Partition / Notes tombantes** à côté de « Écouter l'exemple » (dans les deux modes).
+- Pendant le jeu, les notes descendent vers un clavier : joue quand une barre touche la ligne orange, relâche quand elle se termine.
+- Violet = main droite (clé de sol), bleu = main gauche (clé de fa). Lignes horizontales = temps, plus marquées = mesures (numérotées).
+- La touche jouée s'allume : vert juste, bleu en avance, orange en retard, rouge fausse note ou note en trop, avec l'écart en ms au-dessus.
+- **Débutant** : chaque silence est une bande grisée avec son nom, et le nom des notes est écrit dans les barres. **Avancé** : juste le trou, comme dans Synthesia.
+- À la fin, la review revient sur la partition coloriée.
+
 ## Métronome
 - **Départ « À ma 1re note »** (par défaut) : l'appli attend ta première note. C'est elle qui fixe le temps 0, puis le métronome démarre au tempo choisi, calé sur toi. Les temps clignotent sans bruit pendant l'attente. Cette note ne compte pas dans le rythme. « Après le décompte » garde un décompte d'une mesure.
 - Clics activés ou coupés pendant l'exercice.

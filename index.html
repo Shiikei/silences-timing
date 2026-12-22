@@ -99,6 +99,11 @@ button:disabled{opacity:.45;cursor:default}
 .kb .on b{color:#2a1600}
 .kbBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .empty{padding:40px 16px;text-align:center;color:#5b5f80;font-size:17px}
+.sheet.fall{background:#0e1022;padding:0}
+.sheet.fall .count{background:rgba(14,16,34,.45);color:var(--accent)}
+#fall{display:block;width:100%;height:400px}
+.viewSeg{display:flex;align-items:center;gap:8px}
+.viewSeg .seg button{flex:none}
 .controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}
 .controls .primary{font-size:18px;padding:12px 22px}
 .beats{display:flex;gap:7px;margin-left:auto;align-items:center}
@@ -192,10 +197,12 @@ details li{line-height:1.6;color:#d6d9f5}
     <button class="primary" id="play">▶ Jouer</button>
     <button id="gen">🎲 Nouveau rythme</button>
     <button id="demo">👂 Écouter l'exemple</button>
+    <div class="viewSeg"><div class="seg" data-k="view" role="group" aria-label="affichage pendant le jeu"><button data-v="score">🎼 Partition</button><button data-v="fall">🎹 Notes tombantes</button></div>
+      <div class="seg" data-k="fallLvl" id="fallLvl" role="group" aria-label="niveau des notes tombantes"><button data-v="deb">Débutant</button><button data-v="adv">Avancé</button></div></div>
     <div class="beats" id="beats" aria-hidden="true"></div>
   </div>
 
-  <div class="sheet"><div class="scoreBox" id="scoreBox"><div class="empty hidden" id="empty">Ton passage est vide. Clique les figures ci-dessus dans l'ordre de ta partition.</div><div id="osmd"></div><svg id="ov"></svg><div id="cur" class="hidden"></div></div><div class="count hidden" id="count"></div></div>
+  <div class="sheet"><div class="scoreBox" id="scoreBox"><div class="empty hidden" id="empty">Ton passage est vide. Clique les figures ci-dessus dans l'ordre de ta partition.</div><div id="osmd"></div><svg id="ov"></svg><div id="cur" class="hidden"></div></div><canvas id="fall" class="hidden" aria-label="notes tombantes"></canvas><div class="count hidden" id="count"></div></div>
   <div class="live" id="live" aria-live="off"></div>
 
   <section class="review hidden" id="review">
@@ -219,6 +226,7 @@ details li{line-height:1.6;color:#d6d9f5}
       <li><b>−45</b> sous une note : 45 ms en avance (trop rapide). <b>+45</b> : 45 ms en retard (trop lent).</li>
       <li><b>Bien vidé :</b> la note d'avant est relâchée à temps et rien n'est joué pendant le silence.</li>
       <li><b>Départ « À ma 1re note » :</b> rien ne bouge tant que tu n'as pas joué. Ta première note fixe le temps 0, puis le métronome part au tempo choisi, calé sur toi. Les temps clignotent sans bruit pendant l'attente pour garder le tempo en tête. Cette note ne compte pas dans le rythme. « Après le décompte » garde l'ancien départ.</li>
+      <li><b>🎹 Notes tombantes :</b> pendant le jeu, les notes descendent vers le clavier ; joue quand une barre touche la ligne orange, relâche quand elle se termine. Violet = main droite (clé de sol), bleu = main gauche (clé de fa). Les lignes horizontales sont les temps, les plus fortes les mesures. <b>Débutant</b> : silences en bande grisée avec leur nom, et nom des notes ; <b>Avancé</b> : juste le trou, comme dans Synthesia. La review reste sur la partition.</li>
       <li><b>Subdivisions « Auto » :</b> le petit clic suit les silences cochés. Rien pour les silences d'un temps ou plus, croches (2) pour le demi-soupir et le soupir pointé, doubles (4) pour le demi-soupir pointé et le quart de soupir.</li>
       <li><b>Décalage :</b> si tout paraît en retard alors que tu joues juste (casque Bluetooth par exemple), clique sur « Calibrer » et tape sur les clics.</li>
       <li>Une note relâchée plus tôt que sa durée écrite n'est pas pénalisée.</li>
@@ -249,7 +257,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 'use strict';
 const $ = id => document.getElementById(id);
 const store = { get(){ try{ return JSON.parse(localStorage.getItem('silences.v1')) || {}; }catch(e){ return {}; } }, set(v){ try{ localStorage.setItem('silences.v1', JSON.stringify(v)); }catch(e){} } };
-const S = Object.assign({rests:['ds'], dens:'moyen', bar:4, len:4, bpm:60, subdiv:'1', mvol:100, metro:1, metroAdv:1, accents:[3,2,2,2,2,2], clef:'G', notes:'fix', mode:'rand', passages:[], pid:null, kbLo:null, bHide:0, play:[], go:'note', reps:2, tol:50, cursor:1, snd:0, cal:0, fold:false}, store.get());
+const S = Object.assign({rests:['ds'], dens:'moyen', bar:4, len:4, bpm:60, subdiv:'1', mvol:100, metro:1, metroAdv:1, accents:[3,2,2,2,2,2], clef:'G', notes:'fix', mode:'rand', passages:[], pid:null, kbLo:null, bHide:0, play:[], go:'note', view:'score', fallLvl:'deb', reps:2, tol:50, cursor:1, snd:0, cal:0, fold:false}, store.get());
 const save = () => store.set(S);
 if ('key' in S){ if (S.key === 48) S.clef = 'F'; delete S.key; }
 if (S.metro === 'all') S.metro = 1; if (S.metro === 'count') S.metro = 0;            // réglages de la première version
@@ -599,7 +607,7 @@ function setEx(ev, bar = S.bar, len = S.len){
   const notes = [], segs = []; let seg = null;
   ev.forEach((e, i) => {
     if (e.rest){ if (!seg){ seg = {u0: e.u, u1: e.u, ids: [], ev: [], prev: notes.length - 1, next: null, pid: e.pid}; segs.push(seg); } seg.u1 = e.u + e.d; seg.ids.push(e.type); seg.ev.push(i); }
-    else { if (seg){ seg.next = notes.length; seg = null; } notes.push({i, u: e.u, d: e.d, midi: e.midi, pid: e.pid}); }
+    else { if (seg){ seg.next = notes.length; seg = null; } notes.push({i, u: e.u, d: e.d, midi: e.midi, st: e.st, pid: e.pid}); }
   });
   EX = {ev, notes, segs, bar, len, clef: S.clef, total: bar * len * 4, xml: toXML(ev, bar, len, S.clef), res: null};
   $('review').classList.add('hidden'); live('');
@@ -673,6 +681,7 @@ async function start(mode){
   }
   if (mode === 'play' && S.go === 'note' && P.notes.length){ P.wait = true; P.ws = performance.now(); P.t0 = 1e9; }   // le métronome attend la première note
   if (mode === 'demo') P.notes.forEach(n => tone(n.midi, P.t0 + n.t, n.d * P.su * .94));
+  if (S.view === 'fall' && mode !== 'cal' && P.notes.length) fallStart();
   buildBeats(bar);
   $('play').textContent = '■ Stop'; $('demo').disabled = $('gen').disabled = $('calBtn').disabled = true;
   if (mode !== 'cal' && !S.fold){ P.refold = true; fold(true, true); }
@@ -690,6 +699,61 @@ function pump(){
     for (let k = 1; k < n; k++) subTick(t + k * P.spb / n);
   }
 }
+/* ---------- Notes tombantes ---------- */
+const HAND = {1: '#8c7dff', 2: '#2fc4d9'}, FB = {ok: '#2ed573', early: '#6fb1ff', late: '#ffab5e', bad: '#ff6b7a'};
+function fallStart(){
+  const c = $('fall'), ms = P.notes.map(n => n.midi);
+  let lo = Math.floor(Math.min(...ms) / 12) * 12, hi = Math.floor(Math.max(...ms) / 12) * 12 + 11;
+  if (Math.min(...ms) - lo < 2 && lo > 24) lo -= 5; while (!WHITE.includes(lo % 12)) lo--;   // un peu d'air à gauche d'un Do
+  if (hi - Math.max(...ms) < 2 && hi < 104) hi += 5; while (!WHITE.includes(hi % 12)) hi++;
+  P.fall = {lo, hi, down: new Map(), kf: {}};
+  $('scoreBox').classList.add('hidden'); c.classList.remove('hidden'); document.querySelector('.sheet').classList.add('fall');
+  const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; c.width = w * dpr; c.height = h * dpr; P.fall.dpr = dpr;
+}
+function fallEnd(){ $('fall').classList.add('hidden'); $('scoreBox').classList.remove('hidden'); document.querySelector('.sheet').classList.remove('fall'); }
+function drawFall(t){
+  const F = P.fall, c = $('fall'), g = c.getContext('2d'), dpr = F.dpr, W = c.width / dpr, H = c.height / dpr, deb = S.fallLvl === 'deb';
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const KH = 78, hitY = H - KH, view = Math.max(2.2, Math.min(6, 2 * P.bar * P.spb)), pps = hitY / view, y = tt => hitY - (tt - t) * pps;
+  const whites = []; for (let m = F.lo; m <= F.hi; m++) if (WHITE.includes(m % 12)) whites.push(m);
+  const kw = W / whites.length, col = m => { if (WHITE.includes(m % 12)){ const i = whites.indexOf(m); return [i * kw + 1, kw - 2]; } const i = whites.indexOf(m - 1) + 1; return [i * kw - kw * .31, kw * .62]; };
+  // repères de temps et de mesure, qui tombent avec les notes
+  g.font = '500 12px Fredoka, system-ui, sans-serif';
+  for (let b = Math.floor((t - .5) / P.spb); b * P.spb < t + view + P.spb; b++){
+    if (b < 0 || b * 4 > P.total) continue; const yy = y(b * P.spb), bar = b % P.bar === 0;
+    g.fillStyle = bar ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.08)'; g.fillRect(0, yy, W, bar ? 2 : 1);
+    if (bar && b * 4 < P.total){ g.fillStyle = 'rgba(255,255,255,.45)'; g.fillText(String(b / P.bar + 1), 6, yy - 5); }
+  }
+  // colonnes des touches noires, discrètes
+  g.fillStyle = 'rgba(255,255,255,.03)'; for (let m = F.lo; m <= F.hi; m++) if (!WHITE.includes(m % 12)){ const [x, w] = col(m); g.fillRect(x, 0, w, hitY); }
+  // silences (débutant) : bande grisée sur toute la largeur, avec le nom
+  if (deb) EX.segs.forEach(sg => {
+    const y0 = y(sg.u1 * P.su), y1 = y(sg.u0 * P.su); if (y1 < 0 || y0 >= hitY - 2) return;
+    g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(0, Math.max(0, y0), W, Math.min(hitY, y1) - Math.max(0, y0));
+    g.strokeStyle = 'rgba(255,255,255,.22)'; g.setLineDash([6, 6]); g.strokeRect(.5, y0 + .5, W - 1, y1 - y0 - 1); g.setLineDash([]);
+    const lab = [...new Set(sg.ids)].map(id => R[id].n.toLowerCase()).join(' + ');
+    if (y1 - y0 > 16){ g.fillStyle = 'rgba(255,255,255,.6)'; g.textAlign = 'center'; g.fillText('🤫 ' + lab, W / 2, Math.min(hitY - 6, Math.max(14, (y0 + y1) / 2 + 4))); g.textAlign = 'left'; }
+  });
+  // notes
+  P.notes.forEach(n => {
+    const y0 = y(n.t + n.d * P.su), y1 = y(n.t); if (y1 < -2 || y0 > H) return;
+    const [x, w] = col(n.midi), past = t - S.cal / 1000 > n.t + n.w1;
+    const fc = n.dt !== null ? FB[n.wrong ? 'bad' : n.anchor ? 'ok' : cls(n.dt)] : past && P.mode === 'play' ? 'rgba(255,107,122,.35)' : HAND[n.st || 1];
+    g.fillStyle = fc; rr(g, x + 1, y0 + 1, w - 2, Math.max(4, y1 - y0 - 2), 5); g.fill();
+    if (n.dt === null && past && P.mode === 'play'){ g.strokeStyle = FB.bad; g.lineWidth = 2; g.stroke(); g.lineWidth = 1; }
+    if (deb && y1 - y0 > 18 && w > 22){ g.fillStyle = 'rgba(10,12,30,.85)'; g.textAlign = 'center'; g.fillText(noteName(n.midi).replace(/\d+$/, ''), x + w / 2, y1 - 7); g.textAlign = 'left'; }
+  });
+  // ligne de frappe + clavier
+  g.fillStyle = '#20233f'; g.fillRect(0, hitY, W, KH); g.fillStyle = 'rgba(255,159,67,.9)'; g.fillRect(0, hitY - 2, W, 3);
+  const now = performance.now(), lit = m => { const k = F.kf[m]; if (F.down.has(m)) return k ? FB[k.c] : '#ffb066'; if (P.mode === 'demo'){ const n = P.notes.find(n => n.midi === m && t >= n.t && t < n.t + n.d * P.su * .94); if (n) return HAND[n.st || 1]; } return null; };
+  whites.forEach((m, i) => { const l = lit(m); g.fillStyle = l || '#f4f3ee'; g.fillRect(i * kw + 1, hitY + 2, kw - 2, KH - 4); if (m % 12 === 0){ g.fillStyle = l ? '#1b1c2b' : '#5b5f80'; g.textAlign = 'center'; g.fillText(noteName(m), i * kw + kw / 2, H - 8); g.textAlign = 'left'; } });
+  for (let m = F.lo; m <= F.hi; m++) if (!WHITE.includes(m % 12)){ const [x, w] = col(m), l = lit(m); g.fillStyle = l || '#1b1c2b'; g.fillRect(x, hitY + 2, w, KH * .58); }
+  // écart de la dernière frappe, au-dessus de la touche
+  Object.entries(F.kf).forEach(([m, k]) => { if (now > k.until) return; const [x, w] = col(+m); g.fillStyle = FB[k.c]; g.font = '600 14px Fredoka, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(k.txt, x + w / 2, hitY - 10); g.textAlign = 'left'; g.font = '500 12px Fredoka, system-ui, sans-serif'; });
+}
+function rr(g, x, y, w, h, r){ r = Math.min(r, w / 2, h / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function fallKey(m, c, txt){ if (P && P.fall){ P.fall.kf[m] = {c, txt, until: performance.now() + 700}; } }
+
 function frame(){
   if (!P) return;
   sampleClock();
@@ -697,6 +761,7 @@ function frame(){
     const x = (performance.now() - P.ws) / 1000 / P.spb, k = Math.floor(x);
     [...$('beats').children].forEach((d, i) => d.classList.toggle('on', i === k % P.bar && x % 1 < .3));
     $('count').classList.add('hidden'); $('cur').classList.add('hidden');
+    if (P.fall) drawFall(P.notes[0].t);
     P.raf = requestAnimationFrame(frame); return;
   }
   const t = heard(performance.now()) - P.t0, u = t / P.su, beat = Math.floor(u / 4 + 1e-6);
@@ -706,9 +771,10 @@ function frame(){
   if (u < 0 && beat >= -P.lead){ c.textContent = inBar + 1; c.classList.toggle('hidden', P.mode === 'cal'); } else c.classList.add('hidden');
   if (P.mode !== 'cal'){
     if (u >= 0 && !P.go){ P.go = true; if (P.mode === 'play') live('C\'est parti !'); }
-    cursor(u);
+    if (!P.fall) cursor(u);
     if (P.mode === 'play') while (P.ptr < P.notes.length && t - S.cal / 1000 > P.notes[P.ptr].t + P.notes[P.ptr].w1){ const n = P.notes[P.ptr++]; if (n.dt === null) live('Note manquée', 'bad'); }
   }
+  if (P.fall) drawFall(t);
   if (t > P.total * P.su + (P.mode === 'play' ? Math.min(.6, P.spb / 2) + .1 + Math.max(0, S.cal / 1000) : .15)){ finish(); return; }
   P.raf = requestAnimationFrame(frame);
 }
@@ -733,6 +799,7 @@ function press(midi, ms, kb, vel){
     P.nextB = Math.ceil((ctx.currentTime + .03 - P.t0) / P.spb - 1e-6);
     const hit = {on: n.t, off: null, k: 0}; P.hits.push(hit); P.held = {midi: kb ? 'kb' : midi, hit};
     n.dt = 0; n.hit = hit; n.anchor = true; P.last = 1; n.wrong = !kb && midi !== n.midi ? midi : null;
+    if (P.fall){ const km = kb ? n.midi : midi; P.fall.down.set(km, 1); P.held.km = km; fallKey(km, n.wrong ? 'bad' : 'ok', n.wrong ? '✕' : '▶'); }
     live(n.wrong ? `Fausse note : ${noteName(midi)} au lieu de ${noteName(n.midi)}` : 'C\'est parti !', n.wrong ? 'bad' : 'ok'); return;
   }
   const t = heard(ms) - P.t0, next = () => (P.notes[Math.min(P.ptr, P.notes.length - 1)] || {}).midi || 60;
@@ -743,15 +810,18 @@ function press(midi, ms, kb, vel){
   P.notes.forEach((n, k) => { if (n.dt !== null || k < P.last) return; const d = at - n.t; if (d >= -n.w0 && d <= n.w1 && Math.abs(d) < bd){ bd = Math.abs(d); best = k; } });
   sound(kb ? (best >= 0 ? P.notes[best].midi : next()) : midi);
   const hit = {on: at, off: null, k: best}; P.hits.push(hit); P.held = {midi: kb ? 'kb' : midi, hit};
-  if (best < 0){ P.extra.push(hit); live('Note en trop' + (kb ? '' : ` (${noteName(midi)})`), 'bad'); return; }
+  const km = kb ? (best >= 0 ? P.notes[best].midi : next()) : midi; P.held.km = km; if (P.fall) P.fall.down.set(km, 1);
+  if (best < 0){ fallKey(km, 'bad', 'en trop'); P.extra.push(hit); live('Note en trop' + (kb ? '' : ` (${noteName(midi)})`), 'bad'); return; }
   const n = P.notes[best]; n.dt = (at - n.t) * 1000; n.hit = hit; P.last = best + 1;
   n.wrong = !kb && midi !== n.midi ? midi : null;
+  fallKey(km, n.wrong ? 'bad' : cls(n.dt), n.wrong ? '✕ ' + noteName(n.midi) : cls(n.dt) === 'ok' ? '✓' : sign(n.dt));
   const c = cls(n.dt), when = c === 'ok' ? 'juste' : `${c === 'early' ? 'en avance' : 'en retard'} de ${Math.abs(Math.round(n.dt))} ms`;
   if (n.wrong) live(`Fausse note : ${noteName(midi)} au lieu de ${noteName(n.midi)} · rythme ${when}`, 'bad');
   else live(when[0].toUpperCase() + when.slice(1), c);
 }
 function release(midi, ms, kb){
   if (!P) return;
+  if (P.fall){ const km = P.held && P.held.midi === (kb ? 'kb' : midi) ? P.held.km : midi; P.fall.down.delete(km); }
   if (P.held && P.held.midi === (kb ? 'kb' : midi)){ P.held.hit.off = heard(ms) - P.t0 - S.cal / 1000; P.held = null; }
   if (P.voice && !P.held){ P.voice.end(); P.voice = null; }
 }
@@ -759,7 +829,7 @@ const cls = dt => Math.abs(dt) <= S.tol ? 'ok' : dt < 0 ? 'early' : 'late';
 function stop(quiet){
   if (!P) return;
   clearInterval(P.timer); cancelAnimationFrame(P.raf); hush();
-  const re = P.refold; P = null; endedAt = performance.now();
+  const re = P.refold; if (P.fall) fallEnd(); P = null; endedAt = performance.now();
   $('play').textContent = '▶ Jouer'; $('demo').disabled = $('gen').disabled = $('calBtn').disabled = false;
   $('cur').classList.add('hidden'); $('count').classList.add('hidden'); [...$('beats').children].forEach(d => d.classList.remove('on'));
   if (re) fold(false, true);
@@ -940,12 +1010,12 @@ function fold(f, tmp){ if (!tmp){ S.fold = f; save(); } $('settings').classList.
 let ICON = {};
 function sync(){
   document.querySelectorAll('.seg[data-k]').forEach(s => s.querySelectorAll('button').forEach(b => { const on = String(S[s.dataset.k]) === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }));
-  $('bpm').value = S.bpm; $('cal').value = S.cal; $('vol').value = S.mvol;
+  $('bpm').value = S.bpm; $('cal').value = S.cal; $('vol').value = S.mvol; $('fallLvl').classList.toggle('hidden', S.view !== 'fall');
   const rg = c => { const a = RANGE[S.notes][c]; return a.length > 1 ? `${noteName(a[0])} à ${noteName(a[a.length - 1])}` : noteName(a[0]); };
   $('rangeTxt').textContent = (S.clef === 'GF' ? ['G', 'F'] : [S.clef]).map(c => `${c === 'G' ? 'Clé de sol' : 'Clé de fa'} : ${rg(c)}`).join(' · '); renderAccents();
   $('metroGrid').classList.toggle('noAdv', !+S.metroAdv); $('metroAdvBtn').textContent = +S.metroAdv ? 'Masquer les réglages avancés ▴' : 'Réglages avancés ▾';
   $('rests').innerHTML = Object.keys(R).map(id => { const on = S.rests.includes(id) && avail(id); return `<button class="rest${on ? ' on' : ''}" data-r="${id}" aria-pressed="${on}" ${avail(id) ? '' : 'disabled title="Il faut plus de temps par mesure"'}><span class="g">${ICON[id] || ''}</span><span><b>${R[id].n}</b><small>${avail(id) ? (DUR[id] || S.bar + ' temps') : `dès ${MINB[id]}/4`}</small></span></button>`; }).join('');
-  $('setSum').textContent = [S.mode === 'mine' ? `✏️ ${playIds().map(id => S.passages.find(p => p.id === id).name).join(' + ') || 'Mon passage'} · ${S.reps} fois` : active().map(id => R[id].n).join(', ') || 'aucun silence', `${S.bpm} bpm`, S.go === 'note' ? 'départ à ma 1re note' : 'départ après décompte', `${S.bar}/4`, S.mode === 'mine' ? '' : `${S.len} mesures`, +S.metro ? '' : 'métronome coupé', `subdivisions ${S.subdiv === 'auto' ? 'auto' : S.subdiv === '1' ? 'aucune' : S.subdiv}`, ({G: 'clé de sol', F: 'clé de fa', GF: 'les 2 clés'})[S.clef], S.mode === 'mine' ? '' : ({fix: 'Do fixe', easy: 'notes faciles', adv: 'notes avancées'})[S.notes]].filter(Boolean).join(' · ');
+  $('setSum').textContent = [S.mode === 'mine' ? `✏️ ${playIds().map(id => S.passages.find(p => p.id === id).name).join(' + ') || 'Mon passage'} · ${S.reps} fois` : active().map(id => R[id].n).join(', ') || 'aucun silence', S.view === 'fall' ? `notes tombantes (${S.fallLvl === 'deb' ? 'débutant' : 'avancé'})` : '', `${S.bpm} bpm`, S.go === 'note' ? 'départ à ma 1re note' : 'départ après décompte', `${S.bar}/4`, S.mode === 'mine' ? '' : `${S.len} mesures`, +S.metro ? '' : 'métronome coupé', `subdivisions ${S.subdiv === 'auto' ? 'auto' : S.subdiv === '1' ? 'aucune' : S.subdiv}`, ({G: 'clé de sol', F: 'clé de fa', GF: 'les 2 clés'})[S.clef], S.mode === 'mine' ? '' : ({fix: 'Do fixe', easy: 'notes faciles', adv: 'notes avancées'})[S.notes]].filter(Boolean).join(' · ');
   if (!P) buildBeats(S.bar);
 }
 const REGEN = ['dens', 'bar', 'len'];
