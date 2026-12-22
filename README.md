@@ -2,6 +2,8 @@
 
 Appli dans le navigateur pour apprendre à **placer les silences au bon moment** au piano : demi-soupir, soupir, pauses, silences pointés. Elle se joue avec un piano numérique branché en USB (MIDI), ou avec la barre d'espace.
 
+https://shiikei.github.io/silences-timing/
+
 Tout tient dans un seul fichier, `index.html`, qui fonctionne **sans internet** : la partition et le son de piano sont inclus.
 
 ## Lancer l'appli
